@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Atmos - Weather</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="styles.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: { 500: '#6366f1', 600: '#4f46e5' },
+                        glass: {
+                            light: 'rgba(255, 255, 255, 0.2)',
+                            dark: 'rgba(15, 23, 42, 0.4)',
+                            border: 'rgba(255, 255, 255, 0.3)',
+                            borderDark: 'rgba(255, 255, 255, 0.1)'
+                        }
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.5s ease-out forwards',
+                        'scale-in': 'scaleIn 0.2s ease-out forwards'
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0', transform: 'translateY(10px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' }
+                        },
+                        scaleIn: {
+                            '0%': { opacity: '0', transform: 'scale(0.95)' },
+                            '100%': { opacity: '1', transform: 'scale(1)' }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="min-h-screen text-slate-900 dark:text-white transition-colors duration-300 overflow-x-hidden">
+    <!-- Dynamic Background & Canvas -->
+    <div id="gradient-bg" class="fixed inset-0 bg-gradient-to-br from-blue-400 to-indigo-500 dark:from-slate-900 dark:to-slate-800 transition-all duration-1000"></div>
+    <canvas id="weather-canvas" class="fixed inset-0 pointer-events-none z-0"></canvas>
+
+    <!-- Main Container -->
+    <div class="relative z-10 container mx-auto px-4 py-6 max-w-5xl min-h-screen flex flex-col">
+        
+        <!-- Header -->
+        <header class="flex items-center justify-between mb-8 animate-fade-in">
+            <div class="flex items-center gap-4">
+                <h1 class="text-2xl font-bold tracking-tight drop-shadow-sm">Atmos</h1>
+                <button id="location-btn" class="flex items-center gap-2 px-4 py-2 rounded-full bg-glass-light dark:bg-glass-dark border border-glass-border dark:border-glass-borderDark backdrop-blur-md hover:bg-white/30 transition-all active:scale-95 group shadow-lg">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    <span id="location-name" class="font-medium text-sm md:text-base truncate max-w-[140px] md:max-w-xs">Locating...</span>
+                    <svg class="w-4 h-4 opacity-60 group-hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <button id="unit-toggle" class="px-4 py-2 rounded-full bg-glass-light dark:bg-glass-dark border border-glass-border dark:border-glass-borderDark backdrop-blur-md text-sm font-bold hover:bg-white/30 transition-all shadow-lg">°C</button>
+                <button id="theme-toggle" class="p-2.5 rounded-full bg-glass-light dark:bg-glass-dark border border-glass-border dark:border-glass-borderDark backdrop-blur-md hover:bg-white/30 transition-all shadow-lg">
+                    <svg class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                    <svg class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Loading State -->
+        <div id="loading-state" class="flex-1 flex flex-col items-center justify-center animate-fade-in">
+            <div class="w-20 h-20 border-4 border-white/30 border-t-white rounded-full animate-spin mb-6 shadow-xl"></div>
+            <p class="text-xl font-medium opacity-90 drop-shadow-md">Fetching weather data...</p>
+            <p id="loading-detail" class="text-sm opacity-70 mt-2 max-w-xs text-center">Requesting your location...</p>
+        </div>
+
+        <!-- Weather Display -->
+        <main id="weather-display" class="flex-1 hidden pb-8">
+            <!-- Primary Card -->
+            <section class="glass-card rounded-3xl p-6 md:p-10 mb-8 animate-fade-in backdrop-blur-xl bg-glass-light dark:bg-glass-dark border border-glass-border dark:border-glass-borderDark shadow-2xl relative overflow-hidden">
+                <div class="relative z-10 flex flex-col md:flex-row items-center justify-between gap-8">
+                    <div class="text-center md:text-left">
+                        <div class="flex items-start justify-center md:justify-start leading-none">
+                            <span id="current-temp" class="text-8xl md:text-9xl font-bold tracking-tighter drop-shadow-lg">--</span>
+                            <span class="text-4xl md:text-5xl font-light mt-3 ml-1">°</span>
+                        </div>
+                        <p id="weather-desc" class="text-2xl md:text-3xl font-medium mt-3 capitalize opacity-90 drop-shadow">Loading...</p>
+                        <p id="feels-like" class="text-base opacity-75 mt-1">Feels like --°</p>
+                    </div>
+                    <div id="weather-icon-container" class="w-48 h-48 md:w-56 md:h-56 drop-shadow-2xl transform transition-transform hover:scale-105 duration-300">
+                        <!-- SVG Icon injected here -->
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-6 mt-10 pt-8 border-t border-white/20 relative z-10">
+                    <div class="text-center group hover:bg-white/10 rounded-xl p-2 transition-colors">
+                        <div class="flex items-center justify-center gap-1 mb-1 opacity-60">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
+                            <span class="text-xs font-bold uppercase tracking-widest">Humidity</span>
+                        </div>
+                        <p id="humidity" class="text-xl font-semibold">--%</p>
+                    </div>
+                    <div class="text-center border-l border-white/20 group hover:bg-white/10 rounded-xl p-2 transition-colors">
+                        <div class="flex items-center justify-center gap-1 mb-1 opacity-60">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span class="text-xs font-bold uppercase tracking-widest">Wind</span>
+                        </div>
+                        <p id="wind" class="text-xl font-semibold">-- km/h</p>
+                    </div>
+                    <div class="text-center border-l border-white/20 group hover:bg-white/10 rounded-xl p-2 transition-colors">
+                        <div class="flex items-center justify-center gap-1 mb-1 opacity-60">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                            <span class="text-xs font-bold uppercase tracking-widest">High / Low</span>
+                        </div>
+                        <p id="high-low" class="text-xl font-semibold">-- / --</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Forecast -->
+            <section>
+                <h3 class="text-lg font-bold mb-4 px-2 opacity-90 flex items-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    3-Day Forecast
+                </h3>
+                <div id="forecast-container" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <!-- Forecast cards injected by JS -->
+                </div>
+            </section>
+        </main>
+
+        <!-- Error State -->
+        <div id="error-state" class="hidden flex-1 flex flex-col items-center justify-center text-center animate-fade-in px-4">
+            <div class="w-24 h-24 rounded-full bg-red-500/20 backdrop-blur-md flex items-center justify-center mb-6 border border-red-500/30 shadow-xl">
+                <svg class="w-12 h-12 text-red-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+            </div>
+            <h3 class="text-2xl font-bold mb-2 drop-shadow-md">Something went wrong</h3>
+            <p id="error-message" class="opacity-80 max-w-md mb-8 text-lg">Unable to fetch weather data.</p>
+            <div class="flex gap-3">
+                <button id="retry-btn" class="px-6 py-3 rounded-full bg-white/20 hover:bg-white/30 border border-white/30 backdrop-blur-md font-bold transition-all active:scale-95 shadow-lg">Try Again</button>
+                <button onclick="app.openSearch()" class="px-6 py-3 rounded-full bg-white hover:bg-gray-100 text-slate-900 font-bold transition-all active:scale-95 shadow-lg">Search City</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Search Modal -->
+    <div id="search-modal" class="fixed inset-0 z-50 hidden">
+        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity" onclick="app.closeSearch()"></div>
+        <div class="fixed inset-0 flex items-start justify-center pt-20 sm:pt-32 px-4">
+            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-md p-6 animate-scale-in border border-slate-200 dark:border-slate-700">
+                <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-6">Change Location</h3>
+                <div class="space-y-4">
+                    <div class="relative">
+                        <svg class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                        <input type="text" id="city-input" placeholder="Enter city name (e.g., London)" class="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-shadow">
+                    </div>
+                    <div class="flex justify-end gap-3 pt-2">
+                        <button onclick="app.closeSearch()" class="px-5 py-2.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors font-medium">Cancel</button>
+                        <button id="search-btn" class="px-5 py-2.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white font-medium shadow-md transition-all active:scale-95 flex items-center gap-2">
+                            <span>Search</span>
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script src="animations.js"></script>
+    <script src="weather-icons.js"></script>
+    <script>
+        if (localStorage.getItem('theme') === 'dark' || (!localStorage.getItem('theme') && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+        }
+        document.getElementById('theme-toggle').addEventListener('click', () => {
+            document.documentElement.classList.toggle('dark');
+            localStorage.setItem('theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+        });
+    </script>
+</body>
+</html>
